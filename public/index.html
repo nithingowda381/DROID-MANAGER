@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Android Device Manager</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Load Socket.io gracefully -->
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar glass-panel">
+            <div class="brand">
+                <div class="logo"></div>
+                <h2>DroidManager</h2>
+            </div>
+            
+            <div class="device-status glass-panel dark-glass">
+                <div class="status-indicator" id="connection-indicator"></div>
+                <div class="device-info">
+                    <span id="current-device-id">No Device Connected</span>
+                    <small id="current-device-mode">Mode: Unknown</small>
+                </div>
+                <button class="btn btn-icon refresh-btn" id="refresh-devices" title="Refresh Devices">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-item active" data-tab="adb" id="nav-adb">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                    ADB Operations
+                </button>
+                <button class="nav-item" data-tab="fastboot" id="nav-fastboot">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    Fastboot Actions
+                </button>
+                <button class="nav-item" data-tab="rom" id="nav-rom">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                    ROM Flasher
+                </button>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- ADB Tab -->
+            <section id="adb-tab" class="tab-content active">
+                <header class="section-header">
+                    <h1>ADB Operations</h1>
+                    <p>Manage and interact with devices booted into the normal Android system.</p>
+                </header>
+
+                <div class="cards-grid">
+                    <!-- Quick Actions -->
+                    <div class="card glass-panel">
+                        <h3>Quick Power</h3>
+                        <div class="btn-group-vertical">
+                            <button class="btn btn-primary" onclick="executeADB('reboot', {mode: 'system'})">Reboot System</button>
+                            <button class="btn btn-secondary" onclick="executeADB('reboot', {mode: 'recovery'})">Reboot to Recovery</button>
+                            <button class="btn btn-danger" onclick="executeADB('reboot', {mode: 'bootloader'})">Reboot to Bootloader</button>
+                        </div>
+                    </div>
+
+                    <!-- Application Management -->
+                    <div class="card glass-panel">
+                        <h3>Applications & Sideload</h3>
+                        <div class="file-upload-wrapper">
+                            <label for="apk-upload" class="file-drop-area" id="apk-drop-area">
+                                <span>Drop APK here or click to select</span>
+                                <input type="file" id="apk-upload" accept=".apk" hidden>
+                            </label>
+                            <div class="selected-file" id="apk-file-name">No file selected</div>
+                            <button class="btn btn-primary w-full mt-10" id="btn-install-apk" disabled>Install APK</button>
+                        </div>
+                        <hr style="border: 1px solid var(--border-color); margin: 15px 0;">
+                        <div class="file-upload-wrapper">
+                            <label for="sideload-upload" class="file-drop-area" id="sideload-drop-area" style="padding: 1rem;">
+                                <span>Drop ROM ZIP for Sideload</span>
+                                <input type="file" id="sideload-upload" accept=".zip" hidden>
+                            </label>
+                            <div class="selected-file" id="sideload-file-name">No file selected</div>
+                            <button class="btn btn-warning w-full mt-10" id="btn-sideload-zip" disabled>Start Sideload</button>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Shell -->
+                    <div class="card glass-panel col-span-2">
+                        <h3>Command Shell</h3>
+                        <div class="shell-input-group">
+                            <span class="shell-prefix">adb shell</span>
+                            <input type="text" id="adb-custom-cmd" placeholder="e.g. ls -la /sdcard" class="glass-input">
+                            <button class="btn btn-primary" id="btn-adb-execute">Execute</button>
+                        </div>
+                        <div class="quick-commands mt-10">
+                            <span class="tag" onclick="setCustomCmd('getprop ro.build.version.release')">Android Ver</span>
+                            <span class="tag" onclick="setCustomCmd('wm size')">Screen Res</span>
+                            <span class="tag" onclick="setCustomCmd('df -h')">Storage</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Fastboot Tab -->
+            <section id="fastboot-tab" class="tab-content">
+                <header class="section-header">
+                    <h1>Fastboot Actions</h1>
+                    <p>Perform low-level partition management and bootloader operations.</p>
+                </header>
+
+                <div class="cards-grid">
+                    <div class="card glass-panel">
+                        <h3>Device State</h3>
+                        <div class="btn-group-vertical">
+                            <button class="btn btn-primary" onclick="executeFastboot('reboot')">Reboot System</button>
+                            <button class="btn btn-danger" onclick="executeFastboot('unlockBootloader')" id="btn-unlock-bl">Unlock Bootloader</button>
+                        </div>
+                        <p class="warning-text mt-10 text-sm">Unlocking bootloader WILL erase all user data.</p>
+                    </div>
+
+                    <div class="card glass-panel col-span-2">
+                        <h3>Flash Image</h3>
+                        <div class="flash-form">
+                            <div class="input-group">
+                                <label>Target Partition</label>
+                                <select id="flash-partition" class="glass-input">
+                                    <option value="boot">boot</option>
+                                    <option value="recovery">recovery</option>
+                                    <option value="system">system</option>
+                                    <option value="vendor">vendor</option>
+                                    <option value="vbmeta">vbmeta</option>
+                                    <option value="dtbo">dtbo</option>
+                                </select>
+                            </div>
+                            <div class="file-upload-wrapper">
+                                <label for="img-upload" class="file-drop-area" id="img-drop-area">
+                                    <span>Drop .img file here or click</span>
+                                    <input type="file" id="img-upload" accept=".img" hidden>
+                                </label>
+                                <div class="selected-file" id="img-file-name">No file selected</div>
+                            </div>
+                            <button class="btn btn-warning w-full mt-10" id="btn-flash-img" disabled>Flash Partition</button>
+                        </div>
+                    </div>
+
+                    <!-- Fastboot Interactive Shell -->
+                    <div class="card glass-panel col-span-2">
+                        <h3>Fastboot Shell</h3>
+                        <div class="shell-input-group">
+                            <span class="shell-prefix" style="color: var(--warning)">fastboot</span>
+                            <input type="text" id="fastboot-custom-cmd" placeholder="e.g. getvar all" class="glass-input">
+                            <button class="btn btn-primary" id="btn-fastboot-execute">Execute</button>
+                        </div>
+                        <div class="quick-commands mt-10">
+                            <span class="tag" onclick="setFastbootCmd('getvar all')">Get Variables</span>
+                            <span class="tag" onclick="setFastbootCmd('erase userdata')">Erase Userdata</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ROM Tab -->
+            <section id="rom-tab" class="tab-content">
+                <header class="section-header">
+                    <h1>ROM Flasher</h1>
+                    <p>Guided workflow to flash a custom GSI or full ROM package.</p>
+                </header>
+                
+                <div class="card glass-panel workflow-card">
+                    <div class="workflow-steps">
+                        <div class="step active" id="step-1">
+                            <div class="step-num">1</div>
+                            <div class="step-content">
+                                <h3>Verify Connection</h3>
+                                <p>Ensure device is connected in bootloader mode.</p>
+                                <button class="btn btn-secondary btn-sm" onclick="checkFastbootForRom()">Check Device</button>
+                                <span id="rom-device-status" class="ml-10 text-sm"></span>
+                            </div>
+                        </div>
+                        <div class="step disabled" id="step-2">
+                            <div class="step-num">2</div>
+                            <div class="step-content">
+                                <h3>Select System Image (GSI)</h3>
+                                <input type="file" id="rom-upload" accept=".img" class="glass-input file-input" disabled>
+                            </div>
+                        </div>
+                        <div class="step disabled" id="step-3">
+                            <div class="step-num">3</div>
+                            <div class="step-content">
+                                <h3>Flash Device</h3>
+                                <div class="btn-group">
+                                    <button class="btn btn-warning" id="btn-rom-flash" disabled>Start Flashing</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Bottom Terminal -->
+        <footer class="terminal-panel glass-panel dark-glass">
+            <div class="terminal-header">
+                <h3>Execution Logs</h3>
+                <button class="btn btn-icon btn-sm" id="btn-clear-logs">
+                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+            </div>
+            <div class="terminal-output" id="terminal-output">
+                <div class="log-line info">Waiting for connection...</div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Modals & Overlays -->
+    <div class="modal-overlay hidden" id="confirm-modal">
+        <div class="modal glass-panel">
+            <h2>Confirm Action</h2>
+            <p id="confirm-msg">Are you sure you want to proceed?</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" id="btn-cancel-action">Cancel</button>
+                <button class="btn btn-danger" id="btn-confirm-action">Proceed</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
